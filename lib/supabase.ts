@@ -29,9 +29,10 @@ export async function uploadMemory(
       .upload(filePath, file)
 
     if (uploadError) {
-      console.error('Upload error:', uploadError)
-      return { success: false, error: uploadError.message }
-    }
+      alert(JSON.stringify(error))
+console.error('Upload error:', error)
+      alert(uploadError.message)
+return { success: false, error: uploadError.message }
 
     const { data: { publicUrl } } = supabase.storage
       .from(MEMORIES_BUCKET)
