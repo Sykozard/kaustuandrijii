@@ -37,8 +37,6 @@ export async function uploadMemory(
       .from(MEMORIES_BUCKET)
       .getPublicUrl(fileName)
 
-    const memories = getMemoriesFromStorage()
-
     const newMemory: Memory = {
       id: fileName,
       image_url: data.publicUrl,
@@ -47,8 +45,19 @@ export async function uploadMemory(
       created_at: new Date().toISOString(),
     }
 
-    memories.push(newMemory)
-    localStorage.setItem('memories_metadata', JSON.stringify(memories))
+    const { error: insertError } = await supabase
+      .from('memories')
+      .insert({
+        id: fileName,
+        image_url: data.publicUrl,
+        uploader,
+        caption: caption || null,
+        created_at: newMemory.created_at,
+      })
+
+    if (insertError) {
+      console.error('DB insert error:', insertError)
+    }
 
     return { success: true, memory: newMemory }
   } catch (error) {
@@ -57,30 +66,38 @@ export async function uploadMemory(
   }
 }
 
-export function getMemoriesFromStorage(): Memory[] {
-  if (typeof window === 'undefined') return []
+export async function fetchMemories(): Promise<Memory[]> {
+  const { data, error } = await supabase
+    .from('memories')
+    .select('*')
+    .order('created_at', { ascending: false })
 
-  try {
-    const stored = localStorage.getItem('memories_metadata')
-    return stored ? JSON.parse(stored) : []
-  } catch {
+  if (error) {
+    console.error('Fetch memories error:', error)
     return []
   }
+
+  return (data ?? []) as Memory[]
 }
 
 export async function deleteMemory(id: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const { error } = await supabase.storage
+    const { error: storageError } = await supabase.storage
       .from(MEMORIES_BUCKET)
       .remove([id])
 
-    if (error) {
-      return { success: false, error: error.message }
+    if (storageError) {
+      return { success: false, error: storageError.message }
     }
 
-    const memories = getMemoriesFromStorage()
-    const filtered = memories.filter((m) => m.id !== id)
-    localStorage.setItem('memories_metadata', JSON.stringify(filtered))
+    const { error: dbError } = await supabase
+      .from('memories')
+      .delete()
+      .eq('id', id)
+
+    if (dbError) {
+      console.error('DB delete error:', dbError)
+    }
 
     return { success: true }
   } catch {

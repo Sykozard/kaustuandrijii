@@ -1,33 +1,26 @@
 'use client'
 
 import { useState, useEffect, useCallback, memo } from 'react'
-import { Upload, X, Loader2, Trash2, Plus, ImageIcon, Heart } from 'lucide-react'
+import { X, Loader as Loader2, Trash2, Plus, Image as ImageIcon, Heart } from 'lucide-react'
 import Image from 'next/image'
 import { format } from 'date-fns'
 import { useIdentity } from '@/hooks/use-identity'
 import { PasswordModal } from '@/components/password-modal'
-import { 
-  uploadMemory, 
-  getMemoriesFromStorage, 
-  deleteMemory, 
-  Memory,
-  supabase,
-  MEMORIES_BUCKET
-} from '@/lib/supabase'
+import { uploadMemory, fetchMemories, deleteMemory, Memory } from '@/lib/supabase'
 import { UPLOAD_PASSWORD } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
-const MemoryCard = memo(function MemoryCard({ 
-  memory, 
-  onSelect, 
-  onDelete 
-}: { 
+const MemoryCard = memo(function MemoryCard({
+  memory,
+  onSelect,
+  onDelete
+}: {
   memory: Memory
   onSelect: () => void
   onDelete: () => void
 }) {
   return (
-    <div 
+    <div
       className="glass rounded-2xl overflow-hidden group cursor-pointer animate-fade-in"
       onClick={onSelect}
     >
@@ -40,7 +33,7 @@ const MemoryCard = memo(function MemoryCard({
             className="object-cover transition-transform duration-300 group-hover:scale-105"
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           />
-          
+
           <div className="absolute inset-0 bg-gradient-to-t from-background/80 via-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200">
             <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between">
               <Heart className="w-5 h-5 text-primary fill-primary" />
@@ -56,7 +49,7 @@ const MemoryCard = memo(function MemoryCard({
             </div>
           </div>
         </div>
-        
+
         <div className="space-y-1">
           {memory.caption && (
             <p className="text-sm text-foreground line-clamp-2">{memory.caption}</p>
@@ -88,62 +81,17 @@ export function Scrapbook() {
   const [selectedImage, setSelectedImage] = useState<Memory | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const fetchMemories = useCallback(async () => {
+  const loadMemories = useCallback(async () => {
     setIsLoading(true)
     setError(null)
-    
-    try {
-      const { data: files, error: fetchError } = await supabase.storage
-        .from(MEMORIES_BUCKET)
-        .list('', { sortBy: { column: 'created_at', order: 'desc' } })
-
-      if (fetchError) {
-        console.error('Storage error:', fetchError)
-        // Use local storage as fallback
-        const localMemories = getMemoriesFromStorage()
-        setMemories(localMemories)
-        if (localMemories.length === 0) {
-          setError('Could not connect to cloud storage. Memories will be saved locally.')
-        }
-      } else if (files) {
-        const localMemories = getMemoriesFromStorage()
-        const localMap = new Map(localMemories.map(m => [m.id, m]))
-
-        const storageMemories: Memory[] = files
-          .filter(f => f.name && !f.name.startsWith('.'))
-          .map(file => {
-            const { data: { publicUrl } } = supabase.storage
-              .from(MEMORIES_BUCKET)
-              .getPublicUrl(file.name)
-
-            const localMeta = localMap.get(file.name)
-            
-            return {
-              id: file.name,
-              image_url: publicUrl,
-              uploader: localMeta?.uploader || 'Kaustu',
-              caption: localMeta?.caption,
-              created_at: localMeta?.created_at || file.created_at || new Date().toISOString()
-            }
-          })
-
-        setMemories(storageMemories)
-        if (storageMemories.length > 0) {
-          localStorage.setItem('memories_metadata', JSON.stringify(storageMemories))
-        }
-      }
-    } catch (err) {
-      console.error('Error:', err)
-      setMemories(getMemoriesFromStorage())
-      setError('Connection issue. Using locally saved memories.')
-    }
-    
+    const data = await fetchMemories()
+    setMemories(data)
     setIsLoading(false)
   }, [])
 
   useEffect(() => {
-    fetchMemories()
-  }, [fetchMemories])
+    loadMemories()
+  }, [loadMemories])
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -179,7 +127,7 @@ export function Scrapbook() {
       setShowSuccess(true)
       setTimeout(() => {
         setShowSuccess(false)
-        fetchMemories()
+        loadMemories()
       }, 2000)
     } else {
       setError(result.error || 'Upload failed')
@@ -203,11 +151,11 @@ export function Scrapbook() {
 
     setShowDeleteModal(false)
     const result = await deleteMemory(memoryToDelete)
-    
+
     if (result.success) {
       setMemories(prev => prev.filter(m => m.id !== memoryToDelete))
     }
-    
+
     setMemoryToDelete(null)
   }
 
@@ -370,7 +318,7 @@ export function Scrapbook() {
           >
             <X className="w-6 h-6 text-foreground" />
           </button>
-          
+
           <div
             className="relative max-w-4xl max-h-[80vh] w-full animate-scale-in"
             onClick={(e) => e.stopPropagation()}
@@ -382,15 +330,13 @@ export function Scrapbook() {
               height={800}
               className="rounded-2xl object-contain max-h-[80vh] w-auto mx-auto"
             />
-            
-            {(selectedImage.caption || true) && (
-              <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-background/90 to-transparent rounded-b-2xl">
-                {selectedImage.caption && <p className="text-foreground">{selectedImage.caption}</p>}
-                <p className="text-sm text-muted-foreground mt-1">
-                  Uploaded by {selectedImage.uploader} on {format(new Date(selectedImage.created_at), 'MMMM d, yyyy')}
-                </p>
-              </div>
-            )}
+
+            <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-background/90 to-transparent rounded-b-2xl">
+              {selectedImage.caption && <p className="text-foreground">{selectedImage.caption}</p>}
+              <p className="text-sm text-muted-foreground mt-1">
+                Uploaded by {selectedImage.uploader} on {format(new Date(selectedImage.created_at), 'MMMM d, yyyy')}
+              </p>
+            </div>
           </div>
         </div>
       )}
