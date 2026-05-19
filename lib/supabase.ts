@@ -31,8 +31,8 @@ const { error: uploadError } = await supabase.storage
 
 if (uploadError) {  
   console.error('Upload error:', uploadError)  
-  alert(uploadError.message)
-return { success: false, error: uploadError.message }
+  return { success: false, error: uploadError.message }  
+}  
 
 const { data: { publicUrl } } = supabase.storage  
   .from(MEMORIES_BUCKET)  
@@ -53,7 +53,6 @@ localStorage.setItem('memories_metadata', JSON.stringify(memories))
 return { success: true, memory: newMemory }
 
 } catch (error) {
-alert(JSON.stringify(error))
 console.error('Upload error:', error)
 return { success: false, error: 'Failed to upload memory' }
 }
